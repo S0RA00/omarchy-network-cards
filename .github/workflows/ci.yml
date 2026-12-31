@@ -1,0 +1,27 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Unit tests
+        run: node --test
+
+      - name: Install qmllint
+        run: sudo apt-get update && sudo apt-get install -y qt6-declarative-dev-tools
+
+      - name: Validate plugin manifest
+        run: node --test tests/manifest.test.js
+
+      - name: Syntax-check JavaScript
+        run: node --check Model.js
