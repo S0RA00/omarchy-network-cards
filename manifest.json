@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "author": "S0RA00",
   "license": "MIT",
-  "description": "A network panel for machines with two Wi-Fi cards: pick a card, connect each one independently, and power each one off.",
+  "description": "A network panel for machines with two or more Wi-Fi cards: pick a card, name it, connect each one independently, and power each one off.",
   "kinds": [
     "bar-widget"
   ],
@@ -14,10 +14,19 @@
   },
   "barWidget": {
     "displayName": "Network Cards",
-    "description": "Two Wi-Fi cards with per-card selection, connection, and power",
+    "description": "Two or more Wi-Fi cards with per-card naming, selection, connection, and power",
     "category": "Network",
     "allowMultiple": false,
-    "defaultSection": "right"
+    "defaultSection": "right",
+    "schema": [
+      {
+        "key": "cardAliases",
+        "type": "string",
+        "label": "Card names",
+        "defaultValue": "",
+        "description": "Friendly names per Wi-Fi interface, for example: wlan0=Internal, wlan1=USB. Cards not listed show their interface name. You can also set this inside the panel with the pencil button."
+      }
+    ]
   },
   "omarchy": {
     "clonedFrom": "omarchy.network"

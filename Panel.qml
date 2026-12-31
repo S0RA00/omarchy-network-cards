@@ -11,6 +11,7 @@ import "Model.js" as Model
 
 Panel {
   id: root
+  readonly property string widgetId: "io.github.s0ra00.network-cards"
   moduleName: "omarchy.network"
   ipcTarget: "omarchy.network"
   // manageIpc: false so this panel can own the single IpcHandler the target
@@ -69,6 +70,9 @@ Panel {
   readonly property bool networkManagerAvailable: Networking.backend === NetworkBackendType.NetworkManager
   readonly property var networkDevices: Networking.devices ? Networking.devices.values : []
   readonly property var wifiDevices: wifiDeviceList()
+  readonly property var cardAliases: Model.parseCardAliases(setting("cardAliases", ""))
+  property bool editingCardAlias: false
+  property string aliasDraft: ""
   property string selectedWifiName: ""
   readonly property var wifiDevice: selectedWifiName !== ""
     ? findWifiDeviceByName(selectedWifiName)
@@ -265,11 +269,40 @@ Panel {
 
   function wifiCardLabel(device) {
     if (!device) return ""
-    return device.name || "Wi-Fi"
+    return Model.cardLabel(device.name, cardAliases) || "Wi-Fi"
+  }
+
+  function startEditCardAlias() {
+    if (!wifiDevice || !wifiDevice.name) return
+    aliasDraft = cardAliases[wifiDevice.name] || ""
+    editingCardAlias = true
+    Qt.callLater(function() { aliasField.forceActiveFocus() })
+  }
+
+  function cancelEditCardAlias() {
+    editingCardAlias = false
+    aliasDraft = ""
+    Qt.callLater(function() { if (keyCatcher) keyCatcher.forceActiveFocus() })
+  }
+
+  function saveCardAlias() {
+    var name = wifiDevice && wifiDevice.name
+    if (!name) return
+    var map = Model.parseCardAliases(setting("cardAliases", ""))
+    var label = String(aliasDraft || "").trim()
+    if (label) map[name] = label
+    else delete map[name]
+    var next = { id: widgetId }
+    for (var k in settings) if (k !== "id") next[k] = settings[k]
+    next.cardAliases = Model.formatCardAliases(map)
+    cancelEditCardAlias()
+    if (root.bar && root.bar.shell && typeof root.bar.shell.updateEntryInline === "function")
+      root.bar.shell.updateEntryInline(widgetId, next)
   }
 
   function selectWifiCard(name) {
     if (!name || name === selectedWifiName || busy || cardBusy) return
+    cancelEditCardAlias()
     selectedWifiName = name
     cancelPasswordPrompt()
     failureSsid = ""
@@ -452,6 +485,7 @@ Panel {
       // rate from a sample taken minutes ago.
       // Snap back to the live link so the bar icon describes it while closed.
       selectedWifiName = ""
+      cancelEditCardAlias()
       prevSampleTime = 0
       downloadRate = 0
       uploadRate = 0
@@ -1452,9 +1486,8 @@ Panel {
       property alias heroMeta: heroMeta
       implicitHeight: column.implicitHeight
       anchors.fill: parent
-      // Freeze the cursor model while the inline password prompt is open;
-      // the TextField inside owns input until Esc/Enter/Cancel.
-      blocked: root.passwordSsid !== ""
+      // Freeze the cursor model while an inline editor owns the keyboard.
+      blocked: root.passwordSsid !== "" || aliasField.activeFocus
 
       onMoveRequested: function(dx, dy) {
         if (!root.cursorActive) {
@@ -1560,31 +1593,106 @@ Panel {
       // ---------- Wi-Fi cards: pick the interface ----------
       Row {
         id: cardRow
-        visible: root.wifiDevices.length > 1
+        visible: root.wifiDevices.length > 0
         width: parent.width
         spacing: Style.space(6)
 
-        Repeater {
-          model: root.wifiDevices
+        Row {
+          id: cardTabs
+          width: parent.width - editCardAliasButton.width - cardRow.spacing
+          spacing: Style.space(6)
+
+          Repeater {
+            model: root.wifiDevices
+
+            Button {
+              required property var modelData
+              readonly property bool isSelected: root.wifiDevice && root.wifiDevice.name === modelData.name
+              readonly property string alias: root.cardAliases[modelData.name] || ""
+              width: (cardTabs.width - cardTabs.spacing * (root.wifiDevices.length - 1)) / root.wifiDevices.length
+              text: root.wifiCardLabel(modelData)
+                + (modelData.connected ? "  ●" : (modelData.nmManaged === false ? "  (off)" : ""))
+              tooltipText: modelData.name + (alias !== "" ? " (" + alias + ")" : "")
+                + (modelData.connected ? " · connected"
+                : (modelData.nmManaged === false ? " · off" : " · disconnected"))
+              active: isSelected
+              selected: isSelected
+              fontSize: Style.font.bodySmall
+              foreground: root.bar.foreground
+              fontFamily: root.bar.fontFamily
+              horizontalPadding: Style.spacing.controlPaddingX
+              verticalPadding: Style.spacing.controlPaddingY + Style.space(2)
+              bordered: true
+              enabled: !root.busy && !root.cardBusy
+              onClicked: root.selectWifiCard(modelData.name)
+            }
+          }
+        }
+
+        PanelActionButton {
+          id: editCardAliasButton
+          anchors.verticalCenter: parent.verticalCenter
+          iconText: root.editingCardAlias ? "󰄬" : "󰏫"
+          tooltipText: root.editingCardAlias ? "Save card name" : "Name selected card"
+          foreground: root.bar.foreground
+          fontFamily: root.bar.fontFamily
+          hasCursor: root.editingCardAlias
+          enabled: !!root.wifiDevice && !!root.wifiDevice.name
+          onClicked: root.editingCardAlias ? root.saveCardAlias() : root.startEditCardAlias()
+        }
+      }
+
+      // Friendly name for the selected card, shown instead of the interface
+      // name. The real interface name stays visible here and in the tooltip.
+      Column {
+        id: cardAliasEditor
+        visible: root.editingCardAlias && !!root.wifiDevice
+        width: parent.width
+        spacing: Style.space(4)
+
+        Text {
+          width: parent.width
+          textFormat: Text.PlainText
+          text: "Name for " + (root.wifiDevice ? root.wifiDevice.name : "this card")
+            + " — shown in the tabs. Leave empty to show the interface name."
+          color: Qt.darker(root.bar.foreground, 1.4)
+          font.family: root.bar.fontFamily
+          font.pixelSize: Style.font.caption
+          wrapMode: Text.WordWrap
+        }
+
+        Row {
+          width: parent.width
+          spacing: Style.space(6)
+
+          TextField {
+            id: aliasField
+            width: parent.width - saveAliasButton.width - parent.spacing
+            placeholderText: "e.g. Internal, USB, Wi-Fi 6"
+            font.family: Style.font.family
+            font.pixelSize: Style.font.body
+            foreground: root.bar.foreground
+            horizontalPadding: Style.spacing.controlGap
+            verticalPadding: Style.spacing.controlPaddingY
+            text: root.aliasDraft
+            onTextChanged: if (text !== root.aliasDraft) root.aliasDraft = text
+            onAccepted: root.saveCardAlias()
+            Keys.onEscapePressed: root.cancelEditCardAlias()
+            onVisibleChanged: if (visible) Qt.callLater(forceActiveFocus)
+            Component.onCompleted: if (visible) Qt.callLater(forceActiveFocus)
+          }
 
           Button {
-            required property var modelData
-            readonly property bool isSelected: root.wifiDevice && root.wifiDevice.name === modelData.name
-            width: (cardRow.width - cardRow.spacing * (root.wifiDevices.length - 1)) / root.wifiDevices.length
-            text: root.wifiCardLabel(modelData)
-              + (modelData.connected ? "  ●" : (modelData.nmManaged === false ? "  (off)" : ""))
-            tooltipText: modelData.name + (modelData.connected ? " · connected"
-              : (modelData.nmManaged === false ? " · off" : " · disconnected"))
-            active: isSelected
-            selected: isSelected
+            id: saveAliasButton
+            text: "Save"
             fontSize: Style.font.bodySmall
             foreground: root.bar.foreground
             fontFamily: root.bar.fontFamily
             horizontalPadding: Style.spacing.controlPaddingX
             verticalPadding: Style.spacing.controlPaddingY + Style.space(2)
             bordered: true
-            enabled: !root.busy && !root.cardBusy
-            onClicked: root.selectWifiCard(modelData.name)
+            selected: true
+            onClicked: root.saveCardAlias()
           }
         }
       }

@@ -448,6 +448,40 @@ function shouldRepromptPassphrase(reason, needsCredentials, reasons) {
   return reason === r.NoSecrets || reason === r.WifiAuthTimeout
 }
 
+// Card aliases live in shell.json as one "iface=Label, iface=Label" string so
+// they persist in the bar entry without a separate config file.
+function parseCardAliases(raw) {
+  var out = {}
+  var chunks = String(raw || "").split(",")
+  for (var i = 0; i < chunks.length; i++) {
+    var chunk = chunks[i]
+    var eq = chunk.indexOf("=")
+    if (eq <= 0) continue
+    var name = chunk.slice(0, eq).trim()
+    var label = chunk.slice(eq + 1).trim()
+    if (name && label) out[name] = label
+  }
+  return out
+}
+
+function formatCardAliases(map) {
+  var parts = []
+  if (!map) return ""
+  for (var name in map) {
+    var label = String(map[name] || "").trim()
+    if (name && label) parts.push(name + "=" + label)
+  }
+  return parts.join(", ")
+}
+
+function cardLabel(deviceName, rawAliases) {
+  var name = String(deviceName || "")
+  if (!name) return ""
+  var aliases = typeof rawAliases === "string" ? parseCardAliases(rawAliases) : (rawAliases || {})
+  var label = aliases[name] ? String(aliases[name]).trim() : ""
+  return label || name
+}
+
 if (typeof module !== "undefined") {
   module.exports = {
     parseNetworkStatus: parseNetworkStatus,
@@ -481,6 +515,9 @@ if (typeof module !== "undefined") {
     requiresCredentials: requiresCredentials,
     canForgetNetwork: canForgetNetwork,
     networkFailureReason: networkFailureReason,
-    shouldRepromptPassphrase: shouldRepromptPassphrase
+    shouldRepromptPassphrase: shouldRepromptPassphrase,
+    parseCardAliases: parseCardAliases,
+    formatCardAliases: formatCardAliases,
+    cardLabel: cardLabel
   }
 }
