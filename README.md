@@ -11,7 +11,7 @@ An Omarchy shell plugin for laptops or desktops with **two or more Wi-Fi cards**
 - **Independent connections**: the network list, password prompts, and `omarchy-network-wifi connect --interface <if>` all target the selected card, so each card can stay on a different SSID.
 - **Per-card power**: the switch in the panel header turns only the selected card on or off (`nmcli device set <if> managed yes|no`). No second power button.
 - **Per-card statistics**: ping, packet loss, throughput, traffic counters, IP and gateway come from the selected Wi-Fi card itself (`network-card-status.sh <iface>`), never from the default route, Proton VPN or Tailscale.
-- **Routes and VPN inspection (read-only)**: shows the active default route, the public IP currently in use with its country, and each connected tunnel (WireGuard, Tailscale, VPN) with its interface IP and physical underlay. Nothing in this section changes VPN, tunnel or routing state.
+- **Routes and VPN inspection (read-only)**: scoped to the selected interface. For the active card it shows the default route, the public IP with its city and country, and each VPN tunnel leaving through that card with its interface IP. Other cards hide the section. Nothing here changes VPN, tunnel or routing state.
 - **No global radio toggle**: the switch is scoped to the selected card; Proton VPN and Tailscale are not modified.
 - **Close resets the bar icon**: closing the panel drops the temporary card selection so the bar describes the live link again.
 
@@ -81,7 +81,7 @@ The tooltip on each tab always shows the real interface name. Cards without a cu
 
 ## Limitations
 
-- Per-card statistics read `ip`, `nmcli`, `iw`, `/sys/class/net/<iface>/statistics` and `ping -I <iface>` for the selected card. The routes section is an inspection view only (`network-card-routes.sh`): it reports kernel state and never assigns, enables or disables a VPN, kill switch or policy rule. The public IP and country are queried from `https://ipwho.is` every 30 seconds while the panel is open.
+- Per-card statistics read `ip`, `nmcli`, `iw`, `/sys/class/net/<iface>/statistics` and `ping -I <iface>` for the selected card. The routes section is an inspection view only (`network-card-routes.sh`): it reports kernel state and never assigns, enables or disables a VPN, kill switch or policy rule. The public IP, city and country are queried from `https://ipwho.is` every 30 seconds while the panel is open on the active card.
 - Turning a card off uses NetworkManager's `managed` flag. Profiles stay saved and are picked up when the card is managed again.
 
 ## Credits and License

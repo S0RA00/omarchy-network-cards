@@ -97,3 +97,33 @@ test("buildRouteSummary ignores disconnected tunnels", () => {
   ].join("\n"));
   assert.deepEqual(summary.vpns, []);
 });
+
+test("filterRouteSummary keeps only routes leaving through the selected interface", () => {
+  const summary = Model.buildRouteSummary(routeFixture);
+  const usb = Model.filterRouteSummary(summary, "wlp0s29u1u3");
+  assert.equal(usb.available, true);
+  assert.equal(usb.active, true);
+  assert.equal(usb.effectiveDev, "proton0");
+  assert.deepEqual(usb.vpns.map(v => v.name), ["proton0", "tailscale0"]);
+  const internal = Model.filterRouteSummary(summary, "wlp6s0");
+  assert.equal(internal.available, false);
+  assert.equal(internal.active, false);
+  assert.equal(internal.effectiveDev, "");
+  assert.deepEqual(internal.vpns, []);
+});
+
+test("filterRouteSummary without VPNs marks the active Wi-Fi card", () => {
+  const summary = Model.buildRouteSummary([
+    "dev\twlan0\twifi\tconnected\tHOME",
+    "dev\twlan1\twifi\tconnected\tOFFICE",
+    "route\tmain\tdefault\twlan0\t192.168.0.1\t600",
+    "effective\twlan0"
+  ].join("\n"));
+  const wlan0 = Model.filterRouteSummary(summary, "wlan0");
+  assert.equal(wlan0.available, true);
+  assert.equal(wlan0.active, true);
+  assert.equal(wlan0.effectiveDev, "wlan0");
+  const wlan1 = Model.filterRouteSummary(summary, "wlan1");
+  assert.equal(wlan1.available, false);
+  assert.equal(wlan1.active, false);
+});

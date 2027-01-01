@@ -573,6 +573,35 @@ function buildRouteSummary(raw) {
   }
 }
 
+// Keeps only the routes and tunnels that leave through the selected Wi-Fi
+// interface, so each card view describes its own connections.
+function filterRouteSummary(summary, iface) {
+  var s = summary || {}
+  var vpns = []
+  if (iface) {
+    var all = s.vpns || []
+    for (var i = 0; i < all.length; i++) {
+      if (all[i].underlay === iface) vpns.push(all[i])
+    }
+  }
+  var effectiveDev = s.effectiveDev || ""
+  var active = false
+  if (iface && effectiveDev) {
+    if (effectiveDev === iface || s.defaultDev === iface) active = true
+    for (var j = 0; j < vpns.length; j++) {
+      if (vpns[j].name === effectiveDev) active = true
+    }
+  }
+  return {
+    available: !!(s.available && iface && (active || vpns.length > 0)),
+    active: active,
+    defaultDev: s.defaultDev === iface ? s.defaultDev : "",
+    defaultGw: s.defaultDev === iface ? (s.defaultGw || "") : "",
+    effectiveDev: active ? effectiveDev : "",
+    vpns: vpns
+  }
+}
+
 if (typeof module !== "undefined") {
   module.exports = {
     parseNetworkStatus: parseNetworkStatus,
@@ -612,6 +641,7 @@ if (typeof module !== "undefined") {
     formatCardAliases: formatCardAliases,
     cardLabel: cardLabel,
     parseRouteTable: parseRouteTable,
-    buildRouteSummary: buildRouteSummary
+    buildRouteSummary: buildRouteSummary,
+    filterRouteSummary: filterRouteSummary
   }
 }

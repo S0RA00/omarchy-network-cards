@@ -95,11 +95,13 @@ Panel {
   property string dnsProvider: ""
   property string pendingDnsProvider: ""
   property string publicIp: ""
+  property string publicCity: ""
   property string publicCountry: ""
   property var routeInfo: ({
-    available: false, defaultDev: "", defaultGw: "", effectiveDev: "",
+    available: false, active: false, defaultDev: "", defaultGw: "", effectiveDev: "",
     vpns: []
   })
+  readonly property var selectedRouteInfo: Model.filterRouteSummary(root.routeInfo, root.wifiDevice ? root.wifiDevice.name : "")
   // Wi-Fi band state from `omarchy-network-band`. `bandCurrent` is the band
   // the radio is actually on; `bandSelected` is the pinned choice ("auto" when
   // nothing is pinned), and the two differ whenever Auto is in effect.
@@ -874,8 +876,8 @@ Panel {
   }
 
   function routeDefaultText() {
-    var r = root.routeInfo || {}
-    if (!r.effectiveDev) return "--"
+    var r = root.selectedRouteInfo || {}
+    if (!r.active || !r.effectiveDev) return "--"
     return routeIfaceLabel(r.effectiveDev)
   }
 
@@ -884,22 +886,15 @@ Panel {
     publicIpProc.running = true
   }
 
-  function vpnRouteText(vpn) {
-    var parts = []
-    if (vpn.underlay) parts.push(routeIfaceLabel(vpn.underlay))
-    if (vpn.ip) parts.push(vpn.ip)
-    return parts.length > 0 ? parts.join(" · ") : "--"
-  }
-
   function publicIpText() {
     if (!root.publicIp) return "--"
-    return root.publicCountry ? root.publicIp + " · " + root.publicCountry : root.publicIp
+    var place = []
+    if (root.publicCity) place.push(root.publicCity)
+    if (root.publicCountry) place.push(root.publicCountry)
+    return place.length > 0 ? root.publicIp + " · " + place.join(", ") : root.publicIp
   }
 
-  readonly property bool showRoutes: {
-    var r = root.routeInfo || {}
-    return !!r.available && (!!r.defaultDev || !!r.effectiveDev || (r.vpns && r.vpns.length > 0))
-  }
+  readonly property bool showRoutes: !!(root.selectedRouteInfo && root.selectedRouteInfo.available)
 
   function updateDetails(raw) {
     var next = Model.parseKeyValue(raw)
@@ -1473,13 +1468,14 @@ Panel {
 
   Process {
     id: publicIpProc
-    command: ["bash", "-c", "curl -4 -fsS --max-time 4 https://ipwho.is/ 2>/dev/null | jq -r 'select(.success == true) | [.ip, .country] | @tsv'"]
+    command: ["bash", "-c", "curl -4 -fsS --max-time 4 https://ipwho.is/ 2>/dev/null | jq -r 'select(.success == true) | [.ip, .city, .country] | @tsv'"]
     stdout: StdioCollector {
       waitForEnd: true
       onStreamFinished: {
         var parts = String(text || "").trim().split("\t")
         if (parts[0]) root.publicIp = parts[0]
-        if (parts[1]) root.publicCountry = parts[1]
+        if (parts[1]) root.publicCity = parts[1]
+        if (parts[2]) root.publicCountry = parts[2]
       }
     }
   }
@@ -1489,7 +1485,7 @@ Panel {
     interval: 30000
     repeat: true
     triggeredOnStart: true
-    running: root.opened
+    running: root.opened && root.showRoutes
     onTriggered: root.startPublicIpRead()
   }
 
@@ -2107,6 +2103,7 @@ Panel {
         }
 
         Row {
+          visible: root.selectedRouteInfo.active
           width: parent.width
           InfoLabel {
             text: "Public IP"
@@ -2114,6 +2111,7 @@ Panel {
           }
           DetailValue {
             width: parent.width - Math.round(parent.width * 0.32)
+            wrapMode: Text.Wrap
             text: root.publicIpText()
             copyable: root.publicIp !== ""
             tooltipText: Commons.I18n.t("network.copyToClipboard")
@@ -2121,7 +2119,7 @@ Panel {
         }
 
         Repeater {
-          model: root.routeInfo.vpns || []
+          model: root.selectedRouteInfo.vpns || []
 
           Row {
             width: parent.width
@@ -2134,7 +2132,7 @@ Panel {
               width: parent.width - Math.round(parent.width * 0.32)
               horizontalAlignment: Text.AlignRight
               wrapMode: Text.Wrap
-              text: root.vpnRouteText(modelData)
+              text: modelData.ip || "--"
             }
           }
         }
