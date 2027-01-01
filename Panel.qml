@@ -79,9 +79,10 @@ Panel {
     : findDevice(DeviceType.Wifi)
   readonly property bool cardUnmanaged: !!wifiDevice && wifiDevice.nmManaged === false
   readonly property bool infoMatchesSelected: {
-    if (kind === "ethernet") return true
-    if (!wifiDevice) return true
-    return wifiDevice.connected
+    if (!wifiDevice) return false
+    if (wifiDevice.nmManaged === false) return false
+    return Model.matchesSelectedInterface(info, wifiDevice.name)
+      && wifiDevice.connected
   }
   readonly property var wifiNetworkObjects: wifiDevice && wifiDevice.networks ? wifiDevice.networks.values : []
   // Bound here rather than in a row, so it also sees networks with no delegate:
@@ -299,7 +300,7 @@ Panel {
   function cancelEditCardAlias() {
     editingCardAlias = false
     aliasDraft = ""
-    Qt.callLater(function() { if (keyCatcher) keyCatcher.forceActiveFocus() })
+    Qt.callLater(function() { if (panel.loadedContent) panel.loadedContent.forceActiveFocus() })
   }
 
   function saveCardAlias() {
@@ -336,6 +337,18 @@ Panel {
     bandSelected = "auto"
     bandAvailable = []
     info = ({})
+    downloadRate = 0
+    uploadRate = 0
+    prevRxBytes = 0
+    prevTxBytes = 0
+    prevSampleTime = 0
+    prevIface = ""
+    pingIface = ""
+    routerPingSamples = []
+    internetPingSamples = []
+    routerPingLatency = -1
+    internetPingLatency = -1
+    internetPingPacketLoss = 0
     if (opened) refresh(true)
   }
 
@@ -711,7 +724,10 @@ Panel {
 
   function startDetailsRead() {
     if (detailsProc.running) return
+    var iface = root.wifiDevice ? root.wifiDevice.name : ""
+    if (iface === "") return
     detailsRequest = detailsGeneration
+    detailsProc.command = [Qt.resolvedUrl("network-card-status.sh").toString().replace("file://", ""), iface]
     detailsProc.running = true
   }
   Timer {
@@ -836,6 +852,10 @@ Panel {
 
   function updateDetails(raw) {
     var next = Model.parseKeyValue(raw)
+    var selectedIface = root.wifiDevice ? root.wifiDevice.name : ""
+    if (selectedIface !== "" && !Model.matchesSelectedInterface(next, selectedIface)) {
+      return
+    }
     if (detailsRequest === detailsGeneration) {
       portalIface = connectivityChecksEnabled && kind !== "disconnected" && !nativeFull
         ? (next.portal_iface || "")
@@ -1271,10 +1291,10 @@ Panel {
 
   Component.onCompleted: refresh()
 
-  // Pulls everything we want about the active route's interface in one shot.
+  // Pull details only for the selected Wi-Fi card. No default-route or VPN
+  // interface may stand in for it.
   Process {
     id: detailsProc
-    command: ["omarchy-network-status", "--verbose"]
     stdout: StdioCollector {
       waitForEnd: true
       onStreamFinished: root.updateDetails(text)

@@ -45,3 +45,11 @@ test("keyboard card index stays within available cards", () => {
   assert.equal(clampCardIndex(8, 2), 1);
   assert.equal(clampCardIndex(0, 0), 0);
 });
+
+test("selected-interface guard rejects VPN and other Wi-Fi cards", () => {
+  assert.equal(Model.matchesSelectedInterface({ iface: "wlp0s29u1u3" }, "wlp0s29u1u3"), true);
+  assert.equal(Model.matchesSelectedInterface({ iface: "tailscale0" }, "wlp0s29u1u3"), false);
+  assert.equal(Model.matchesSelectedInterface({ iface: "wlp6s0" }, "wlp0s29u1u3"), false);
+  assert.equal(Model.matchesSelectedInterface({}, "wlp0s29u1u3"), false);
+  assert.equal(Model.matchesSelectedInterface({ iface: "wlp0s29u1u3" }, ""), false);
+});

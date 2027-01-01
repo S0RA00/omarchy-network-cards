@@ -10,14 +10,14 @@ An Omarchy shell plugin for laptops or desktops with **two or more Wi-Fi cards**
 - **Custom card names**: click the pencil button beside the tabs to rename the selected card (for example `Internal` or `USB`). The real interface name stays in the tooltip and in the editor hint.
 - **Independent connections**: the network list, password prompts, and `omarchy-network-wifi connect --interface <if>` all target the selected card, so each card can stay on a different SSID.
 - **Per-card power**: the switch in the panel header turns only the selected card on or off (`nmcli device set <if> managed yes|no`). No second power button.
-- **Honest status**: the header names the selected card when it is disconnected or turned off, and hides default-route stats when they do not describe the selected card.
+- **Per-card statistics**: ping, packet loss, throughput, traffic counters, IP and gateway come from the selected Wi-Fi card itself (`network-card-status.sh <iface>`), never from the default route, Proton VPN or Tailscale.
 - **No global radio toggle**: the switch is scoped to the selected card; Proton VPN and Tailscale are not modified.
 - **Close resets the bar icon**: closing the panel drops the temporary card selection so the bar describes the live link again.
 
 ## Requirements
 
 - Omarchy with the Quickshell shell and NetworkManager (tested on Omarchy `4.0.0.alpha`).
-- The built-in `omarchy-network-wifi`, `omarchy-network-status`, and `omarchy-network-band` helpers that ship with Omarchy.
+- The built-in `omarchy-network-wifi` and `omarchy-network-band` helpers that ship with Omarchy, plus standard `ip`, `nmcli`, `iw`, `jq` and `ping`.
 - One or more Wi-Fi interfaces, discovered automatically at runtime. No interface names are hardcoded: each card is labeled with its interface name or your custom name.
 - No extra packages and no sudo. The plugin keeps no config file of its own; card names are saved in Omarchy's `~/.config/omarchy/shell.json` when you set them.
 
@@ -80,7 +80,7 @@ The tooltip on each tab always shows the real interface name. Cards without a cu
 
 ## Limitations
 
-- The statistics grid (ping, IP, gateway, throughput) still comes from `omarchy-network-status --verbose`, which reports the system default route. With a VPN active, those numbers can describe the VPN interface rather than the selected Wi-Fi card. Per-card statistics are a planned improvement.
+- Per-card statistics read `ip`, `nmcli`, `iw`, `/sys/class/net/<iface>/statistics` and `ping -I <iface>` for the selected card. Routes used by other interfaces (VPN, Tailscale, Ethernet) are not shown; a separate roadmap item covers route/VPN inspection.
 - Turning a card off uses NetworkManager's `managed` flag. Profiles stay saved and are picked up when the card is managed again.
 
 ## Credits and License

@@ -176,6 +176,12 @@ function decodeIwSsid(value) {
   }
 }
 
+function matchesSelectedInterface(sample, selectedIface) {
+  if (!selectedIface) return false
+  var iface = sample && sample.iface
+  return typeof iface === "string" && iface === selectedIface
+}
+
 function parseKeyValue(raw) {
   var next = {}
   var lines = String(raw || "").split("\n")
@@ -499,6 +505,7 @@ if (typeof module !== "undefined") {
     bandTooltip: bandTooltip,
     parseBandStatus: parseBandStatus,
     decodeIwSsid: decodeIwSsid,
+    matchesSelectedInterface: matchesSelectedInterface,
     parseKeyValue: parseKeyValue,
     throughputState: throughputState,
     pingLatencyState: pingLatencyState,
