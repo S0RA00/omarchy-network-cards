@@ -94,6 +94,10 @@ Panel {
   property bool wifiStationAvailable: false
   property string dnsProvider: ""
   property string pendingDnsProvider: ""
+  property var routeInfo: ({
+    available: false, defaultDev: "", defaultGw: "", effectiveDev: "", effectiveTable: "",
+    vpns: [], killswitches: [], rules: [], ruleCount: 0
+  })
   // Wi-Fi band state from `omarchy-network-band`. `bandCurrent` is the band
   // the radio is actually on; `bandSelected` is the pinned choice ("auto" when
   // nothing is pinned), and the two differ whenever Auto is in effect.
@@ -812,6 +816,7 @@ Panel {
     checkConnectivity()
     if (scanWifi === undefined) scanWifi = false
     startDetailsRead()
+    if (!routesProc.running) startRoutesRead()
     if (!dnsProc.running) {
       dnsProc.command = ["bash", "-c", root.dnsCommand("") + "; omarchy-region"]
       dnsProc.running = true
@@ -848,6 +853,50 @@ Panel {
 
   function headerDetail() {
     return Model.headerDetail(info, Commons.I18n.formatNumber)
+  }
+
+  function startRoutesRead() {
+    if (routesProc.running) return
+    routesProc.command = [Qt.resolvedUrl("network-card-routes.sh").toString().replace("file://", "")]
+    routesProc.running = true
+  }
+
+  function updateRoutes(raw) {
+    routeInfo = Model.buildRouteSummary(raw)
+  }
+
+  function routeIfaceLabel(name) {
+    if (!name) return ""
+    var alias = cardAliases[name] || ""
+    return alias !== "" && alias !== name ? alias + " (" + name + ")" : name
+  }
+
+  function routeDefaultText() {
+    var r = root.routeInfo || {}
+    if (!r.effectiveDev) return "--"
+    return r.effectiveTable && r.effectiveTable !== "main"
+      ? r.effectiveDev + " · table " + r.effectiveTable
+      : r.effectiveDev
+  }
+
+  function routeUnderlayText() {
+    var r = root.routeInfo || {}
+    if (!r.defaultDev) return "--"
+    return routeIfaceLabel(r.defaultDev) + (r.defaultGw ? " via " + r.defaultGw : "")
+  }
+
+  function vpnRouteText(vpn) {
+    var parts = []
+    parts.push(vpn.underlay ? "→ " + routeIfaceLabel(vpn.underlay) : "→ --")
+    if (vpn.table) parts.push("table " + vpn.table)
+    if (vpn.rule) parts.push("rule " + vpn.rule)
+    return parts.join(" · ")
+  }
+
+  readonly property bool showRoutes: {
+    var r = root.routeInfo || {}
+    return !!r.available && (!!r.defaultDev || !!r.effectiveDev
+      || (r.vpns && r.vpns.length > 0) || (r.killswitches && r.killswitches.length > 0))
   }
 
   function updateDetails(raw) {
@@ -1400,6 +1449,24 @@ Panel {
     repeat: true
     running: root.opened
     onTriggered: root.startDetailsRead()
+  }
+
+  // Read-only routing snapshot: policy rules, VPN tables, physical underlay
+  // and the effective default route. Never changes VPN or route state.
+  Process {
+    id: routesProc
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: root.updateRoutes(text)
+    }
+  }
+
+  Timer {
+    id: routesPoll
+    interval: 4000
+    repeat: true
+    running: root.opened
+    onTriggered: root.startRoutesRead()
   }
 
   Timer {
@@ -1979,6 +2046,87 @@ Panel {
             text: root.info.gateway || "--"
             copyable: !!root.info.gateway
             tooltipText: Commons.I18n.t("network.copyGateway")
+          }
+        }
+      }
+
+      // Routing and VPN inspection (read-only). VPN clients keep ownership of
+      // their tunnels; this only reports what the kernel is doing.
+      PanelSeparator {
+        visible: root.showRoutes
+        foreground: root.bar.foreground
+      }
+
+      Column {
+        visible: root.showRoutes
+        width: parent.width
+        spacing: Style.space(8)
+
+        PanelSectionHeader {
+          text: "ROUTES & VPN"
+          foreground: root.bar.foreground
+          fontFamily: root.bar.fontFamily
+        }
+
+        Row {
+          width: parent.width
+          InfoLabel {
+            text: "Default route"
+            width: Math.round(parent.width * 0.32)
+          }
+          InfoValue {
+            width: parent.width - Math.round(parent.width * 0.32)
+            horizontalAlignment: Text.AlignRight
+            wrapMode: Text.Wrap
+            text: root.routeDefaultText()
+          }
+        }
+
+        Row {
+          width: parent.width
+          InfoLabel {
+            text: "Underlay"
+            width: Math.round(parent.width * 0.32)
+          }
+          InfoValue {
+            width: parent.width - Math.round(parent.width * 0.32)
+            horizontalAlignment: Text.AlignRight
+            wrapMode: Text.Wrap
+            text: root.routeUnderlayText()
+          }
+        }
+
+        Repeater {
+          model: root.routeInfo.vpns || []
+
+          Row {
+            width: parent.width
+            InfoLabel {
+              text: modelData.name.toUpperCase()
+              width: Math.round(parent.width * 0.32)
+              elide: Text.ElideRight
+            }
+            InfoValue {
+              width: parent.width - Math.round(parent.width * 0.32)
+              horizontalAlignment: Text.AlignRight
+              wrapMode: Text.Wrap
+              text: root.vpnRouteText(modelData)
+            }
+          }
+        }
+
+        Row {
+          visible: root.routeInfo.killswitches && root.routeInfo.killswitches.length > 0
+          width: parent.width
+          InfoLabel {
+            text: "Kill switch"
+            width: Math.round(parent.width * 0.32)
+          }
+          InfoValue {
+            width: parent.width - Math.round(parent.width * 0.32)
+            horizontalAlignment: Text.AlignRight
+            wrapMode: Text.Wrap
+            text: (root.routeInfo.killswitches || []).join(", ")
           }
         }
       }

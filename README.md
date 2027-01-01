@@ -11,6 +11,7 @@ An Omarchy shell plugin for laptops or desktops with **two or more Wi-Fi cards**
 - **Independent connections**: the network list, password prompts, and `omarchy-network-wifi connect --interface <if>` all target the selected card, so each card can stay on a different SSID.
 - **Per-card power**: the switch in the panel header turns only the selected card on or off (`nmcli device set <if> managed yes|no`). No second power button.
 - **Per-card statistics**: ping, packet loss, throughput, traffic counters, IP and gateway come from the selected Wi-Fi card itself (`network-card-status.sh <iface>`), never from the default route, Proton VPN or Tailscale.
+- **Routes and VPN inspection (read-only)**: shows the effective default route and its policy table, the physical interface and gateway carrying the default route, each connected tunnel (WireGuard, Tailscale, VPN) with its table, rule and physical underlay, and any VPN-managed kill switch (`ipv6leakintrf0`). Nothing in this section changes VPN, tunnel or routing state.
 - **No global radio toggle**: the switch is scoped to the selected card; Proton VPN and Tailscale are not modified.
 - **Close resets the bar icon**: closing the panel drops the temporary card selection so the bar describes the live link again.
 
@@ -52,7 +53,7 @@ omarchy plugin remove io.github.s0ra00.network-cards
 - **Connect**: pick a network in the selected card's list. Passwords and enterprise credentials are entered in the panel and sent over stdin.
 - **Power off / on**: use the switch in the header. Turning a card off marks it unmanaged in NetworkManager and hides its network list; turning it back on restores management.
 - **Disconnect / forget**: use the row action or keyboard navigation in the selected card's list.
-- **Keyboard**: `r` rescans, `w` toggles the selected card's power, `Esc` closes.
+- **Keyboard**: `h`/`l` or arrows move between cards, `Enter` activates the selected card, `N` renames it, `r` rescans, `w` toggles its power, `Esc` closes.
 
 ## Card names
 
@@ -80,7 +81,7 @@ The tooltip on each tab always shows the real interface name. Cards without a cu
 
 ## Limitations
 
-- Per-card statistics read `ip`, `nmcli`, `iw`, `/sys/class/net/<iface>/statistics` and `ping -I <iface>` for the selected card. Routes used by other interfaces (VPN, Tailscale, Ethernet) are not shown; a separate roadmap item covers route/VPN inspection.
+- Per-card statistics read `ip`, `nmcli`, `iw`, `/sys/class/net/<iface>/statistics` and `ping -I <iface>` for the selected card. The routes section is an inspection view only (`network-card-routes.sh`): it reports kernel state and never assigns, enables or disables a VPN, kill switch or policy rule.
 - Turning a card off uses NetworkManager's `managed` flag. Profiles stay saved and are picked up when the card is managed again.
 
 ## Credits and License

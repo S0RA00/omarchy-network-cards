@@ -488,6 +488,129 @@ function cardLabel(deviceName, rawAliases) {
   return label || name
 }
 
+// Parses network-card-routes.sh output: tab-separated snapshot of devices,
+// IPv4 policy rules, routes across tables and the effective route.
+function parseRouteTable(raw) {
+  var out = { devices: [], rules: [], routes: [], effective: { dev: "", table: "" } }
+  var lines = String(raw || "").split("\n")
+  for (var i = 0; i < lines.length; i++) {
+    var line = lines[i]
+    if (!line) continue
+    var p = line.split("\t")
+    if (p[0] === "dev" && p[1]) {
+      out.devices.push({
+        name: p[1],
+        type: p[2] || "",
+        state: p[3] || "",
+        connection: p[4] || ""
+      })
+    } else if (p[0] === "rule") {
+      out.rules.push({
+        priority: p[1] || "",
+        table: p[2] || "",
+        action: p[3] || "",
+        fwmark: p[4] || ""
+      })
+    } else if (p[0] === "route") {
+      out.routes.push({
+        table: p[1] || "main",
+        dst: p[2] || "",
+        dev: p[3] || "",
+        gateway: p[4] || "",
+        metric: p[5] || ""
+      })
+    } else if (p[0] === "effective") {
+      out.effective = { dev: p[1] || "", table: p[2] || "main" }
+    }
+  }
+  return out
+}
+
+// Resolves which physical interface carries each tunnel and the effective
+// default route, without changing routing or VPN state.
+function buildRouteSummary(raw) {
+  var data = parseRouteTable(raw)
+  var tunnelTypes = { wireguard: true, tun: true, vpn: true }
+  var physicalTypes = { wifi: true, ethernet: true }
+  var devByName = {}
+  var i
+
+  for (i = 0; i < data.devices.length; i++) devByName[data.devices[i].name] = data.devices[i]
+
+  function deviceType(name) {
+    return devByName[name] ? devByName[name].type : ""
+  }
+  function isTunnel(name) {
+    return !!tunnelTypes[deviceType(name)]
+  }
+  function isPhysical(name) {
+    return !!physicalTypes[deviceType(name)]
+  }
+
+  var bestMain = null
+  for (i = 0; i < data.routes.length; i++) {
+    var route = data.routes[i]
+    if (route.dst !== "default" || !route.dev || route.table !== "main") continue
+    if (!isPhysical(route.dev)) continue
+    if (!bestMain || Number(route.metric || 999999) < Number(bestMain.metric || 999999)) bestMain = route
+  }
+
+  var tablesByDev = {}
+  for (i = 0; i < data.routes.length; i++) {
+    var r = data.routes[i]
+    if (!r.dev || !isTunnel(r.dev)) continue
+    if (!r.table || r.table === "local") continue
+    if (!tablesByDev[r.dev]) tablesByDev[r.dev] = []
+    if (tablesByDev[r.dev].indexOf(r.table) < 0) tablesByDev[r.dev].push(r.table)
+  }
+
+  var vpns = []
+  for (i = 0; i < data.devices.length; i++) {
+    var dev = data.devices[i]
+    if (!isTunnel(dev.name)) continue
+    if (dev.state.indexOf("connected") !== 0) continue
+    var tables = tablesByDev[dev.name] || []
+    var table = tables.length > 0 ? tables[0] : ""
+    var rule = null
+    for (var j = 0; j < data.rules.length; j++) {
+      if (table !== "" && data.rules[j].table === table) {
+        rule = data.rules[j]
+        break
+      }
+    }
+    vpns.push({
+      name: dev.name,
+      type: dev.type,
+      connection: dev.connection,
+      table: table,
+      rule: rule ? rule.priority : "",
+      fwmark: rule ? rule.fwmark : "",
+      underlay: bestMain ? bestMain.dev : ""
+    })
+  }
+
+  var killswitches = []
+  for (i = 0; i < data.devices.length; i++) {
+    var d = data.devices[i]
+    var conn = String(d.connection || "").toLowerCase()
+    if (d.type === "dummy" && (conn.indexOf("killswitch") >= 0 || conn.indexOf("leak") >= 0 || d.name.indexOf("leak") >= 0)) {
+      killswitches.push(d.name)
+    }
+  }
+
+  return {
+    available: data.devices.length > 0,
+    defaultDev: bestMain ? bestMain.dev : "",
+    defaultGw: bestMain ? bestMain.gateway : "",
+    effectiveDev: data.effective.dev || "",
+    effectiveTable: data.effective.table || "",
+    vpns: vpns,
+    killswitches: killswitches,
+    rules: data.rules,
+    ruleCount: data.rules.length
+  }
+}
+
 if (typeof module !== "undefined") {
   module.exports = {
     parseNetworkStatus: parseNetworkStatus,
@@ -525,6 +648,8 @@ if (typeof module !== "undefined") {
     shouldRepromptPassphrase: shouldRepromptPassphrase,
     parseCardAliases: parseCardAliases,
     formatCardAliases: formatCardAliases,
-    cardLabel: cardLabel
+    cardLabel: cardLabel,
+    parseRouteTable: parseRouteTable,
+    buildRouteSummary: buildRouteSummary
   }
 }
