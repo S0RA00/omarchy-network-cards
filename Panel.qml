@@ -94,9 +94,10 @@ Panel {
   property bool wifiStationAvailable: false
   property string dnsProvider: ""
   property string pendingDnsProvider: ""
+  property string publicIp: ""
   property var routeInfo: ({
-    available: false, defaultDev: "", defaultGw: "", effectiveDev: "", effectiveTable: "",
-    vpns: [], killswitches: [], rules: [], ruleCount: 0
+    available: false, defaultDev: "", defaultGw: "", effectiveDev: "",
+    vpns: [], killswitches: []
   })
   // Wi-Fi band state from `omarchy-network-band`. `bandCurrent` is the band
   // the radio is actually on; `bandSelected` is the pinned choice ("auto" when
@@ -874,23 +875,19 @@ Panel {
   function routeDefaultText() {
     var r = root.routeInfo || {}
     if (!r.effectiveDev) return "--"
-    return r.effectiveTable && r.effectiveTable !== "main"
-      ? r.effectiveDev + " · table " + r.effectiveTable
-      : r.effectiveDev
+    return routeIfaceLabel(r.effectiveDev)
   }
 
-  function routeUnderlayText() {
-    var r = root.routeInfo || {}
-    if (!r.defaultDev) return "--"
-    return routeIfaceLabel(r.defaultDev) + (r.defaultGw ? " via " + r.defaultGw : "")
+  function startPublicIpRead() {
+    if (publicIpProc.running) return
+    publicIpProc.running = true
   }
 
   function vpnRouteText(vpn) {
     var parts = []
-    parts.push(vpn.underlay ? "→ " + routeIfaceLabel(vpn.underlay) : "→ --")
-    if (vpn.table) parts.push("table " + vpn.table)
-    if (vpn.rule) parts.push("rule " + vpn.rule)
-    return parts.join(" · ")
+    if (vpn.underlay) parts.push(routeIfaceLabel(vpn.underlay))
+    if (vpn.ip) parts.push(vpn.ip)
+    return parts.length > 0 ? parts.join(" · ") : "--"
   }
 
   readonly property bool showRoutes: {
@@ -1451,8 +1448,8 @@ Panel {
     onTriggered: root.startDetailsRead()
   }
 
-  // Read-only routing snapshot: policy rules, VPN tables, physical underlay
-  // and the effective default route. Never changes VPN or route state.
+  // Read-only routing snapshot: active default route, VPN addresses, physical
+  // underlay and kill switch. Never changes VPN or route state.
   Process {
     id: routesProc
     stdout: StdioCollector {
@@ -1467,6 +1464,27 @@ Panel {
     repeat: true
     running: root.opened
     onTriggered: root.startRoutesRead()
+  }
+
+  Process {
+    id: publicIpProc
+    command: ["curl", "-4", "-fsS", "--max-time", "3", "https://api.ipify.org"]
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: {
+        var ip = String(text || "").trim()
+        if (ip !== "") root.publicIp = ip
+      }
+    }
+  }
+
+  Timer {
+    id: publicIpPoll
+    interval: 30000
+    repeat: true
+    triggeredOnStart: true
+    running: root.opened
+    onTriggered: root.startPublicIpRead()
   }
 
   Timer {
@@ -2085,14 +2103,14 @@ Panel {
         Row {
           width: parent.width
           InfoLabel {
-            text: "Underlay"
+            text: "Public IP"
             width: Math.round(parent.width * 0.32)
           }
-          InfoValue {
+          DetailValue {
             width: parent.width - Math.round(parent.width * 0.32)
-            horizontalAlignment: Text.AlignRight
-            wrapMode: Text.Wrap
-            text: root.routeUnderlayText()
+            text: root.publicIp || "--"
+            copyable: root.publicIp !== ""
+            tooltipText: Commons.I18n.t("network.copyToClipboard")
           }
         }
 

@@ -489,9 +489,9 @@ function cardLabel(deviceName, rawAliases) {
 }
 
 // Parses network-card-routes.sh output: tab-separated snapshot of devices,
-// IPv4 policy rules, routes across tables and the effective route.
+// IPv4 addresses, main default route and the effective route.
 function parseRouteTable(raw) {
-  var out = { devices: [], rules: [], routes: [], effective: { dev: "", table: "" } }
+  var out = { devices: [], addresses: {}, routes: [], effective: { dev: "" } }
   var lines = String(raw || "").split("\n")
   for (var i = 0; i < lines.length; i++) {
     var line = lines[i]
@@ -504,13 +504,8 @@ function parseRouteTable(raw) {
         state: p[3] || "",
         connection: p[4] || ""
       })
-    } else if (p[0] === "rule") {
-      out.rules.push({
-        priority: p[1] || "",
-        table: p[2] || "",
-        action: p[3] || "",
-        fwmark: p[4] || ""
-      })
+    } else if (p[0] === "addr" && p[1] && p[2]) {
+      out.addresses[p[1]] = p[2]
     } else if (p[0] === "route") {
       out.routes.push({
         table: p[1] || "main",
@@ -520,14 +515,14 @@ function parseRouteTable(raw) {
         metric: p[5] || ""
       })
     } else if (p[0] === "effective") {
-      out.effective = { dev: p[1] || "", table: p[2] || "main" }
+      out.effective = { dev: p[1] || "" }
     }
   }
   return out
 }
 
-// Resolves which physical interface carries each tunnel and the effective
-// default route, without changing routing or VPN state.
+// Resolves the active default route, the physical interface carrying each
+// tunnel and each tunnel's IPv4 address, without changing VPN or route state.
 function buildRouteSummary(raw) {
   var data = parseRouteTable(raw)
   var tunnelTypes = { wireguard: true, tun: true, vpn: true }
@@ -555,36 +550,16 @@ function buildRouteSummary(raw) {
     if (!bestMain || Number(route.metric || 999999) < Number(bestMain.metric || 999999)) bestMain = route
   }
 
-  var tablesByDev = {}
-  for (i = 0; i < data.routes.length; i++) {
-    var r = data.routes[i]
-    if (!r.dev || !isTunnel(r.dev)) continue
-    if (!r.table || r.table === "local") continue
-    if (!tablesByDev[r.dev]) tablesByDev[r.dev] = []
-    if (tablesByDev[r.dev].indexOf(r.table) < 0) tablesByDev[r.dev].push(r.table)
-  }
-
   var vpns = []
   for (i = 0; i < data.devices.length; i++) {
     var dev = data.devices[i]
     if (!isTunnel(dev.name)) continue
     if (dev.state.indexOf("connected") !== 0) continue
-    var tables = tablesByDev[dev.name] || []
-    var table = tables.length > 0 ? tables[0] : ""
-    var rule = null
-    for (var j = 0; j < data.rules.length; j++) {
-      if (table !== "" && data.rules[j].table === table) {
-        rule = data.rules[j]
-        break
-      }
-    }
     vpns.push({
       name: dev.name,
       type: dev.type,
       connection: dev.connection,
-      table: table,
-      rule: rule ? rule.priority : "",
-      fwmark: rule ? rule.fwmark : "",
+      ip: data.addresses[dev.name] || "",
       underlay: bestMain ? bestMain.dev : ""
     })
   }
@@ -603,11 +578,8 @@ function buildRouteSummary(raw) {
     defaultDev: bestMain ? bestMain.dev : "",
     defaultGw: bestMain ? bestMain.gateway : "",
     effectiveDev: data.effective.dev || "",
-    effectiveTable: data.effective.table || "",
     vpns: vpns,
-    killswitches: killswitches,
-    rules: data.rules,
-    ruleCount: data.rules.length
+    killswitches: killswitches
   }
 }
 

@@ -60,25 +60,22 @@ const routeFixture = [
   "dev\tproton0\twireguard\tconnected\tProtonVPN US-FREE#113",
   "dev\ttailscale0\ttun\tconnected (externally)\ttailscale0",
   "dev\twlp6s0\twifi\tdisconnected\t",
-  "rule\t5270\t52\t\t",
-  "rule\t31373\t245447468\t\t0xea13b2c",
-  "route\t245447468\tdefault\tproton0\t\t50",
-  "route\t52\t100.100.100.100\ttailscale0\t\t",
+  "addr\twlp0s29u1u3\t192.168.1.105",
+  "addr\tproton0\t10.2.0.2",
+  "addr\ttailscale0\t100.104.134.97",
   "route\tmain\tdefault\twlp0s29u1u3\t192.168.1.1\t600",
-  "route\tlocal\t10.2.0.2\tproton0\t\t",
-  "effective\tproton0\t245447468"
+  "effective\tproton0"
 ].join("\n");
 
-test("buildRouteSummary maps VPN tables to their physical underlay", () => {
+test("buildRouteSummary maps VPNs to their physical underlay and IP", () => {
   const summary = Model.buildRouteSummary(routeFixture);
   assert.equal(summary.available, true);
   assert.equal(summary.defaultDev, "wlp0s29u1u3");
   assert.equal(summary.defaultGw, "192.168.1.1");
   assert.equal(summary.effectiveDev, "proton0");
-  assert.equal(summary.effectiveTable, "245447468");
-  assert.deepEqual(summary.vpns.map(v => [v.name, v.table, v.rule, v.underlay]), [
-    ["proton0", "245447468", "31373", "wlp0s29u1u3"],
-    ["tailscale0", "52", "5270", "wlp0s29u1u3"]
+  assert.deepEqual(summary.vpns.map(v => [v.name, v.ip, v.underlay]), [
+    ["proton0", "10.2.0.2", "wlp0s29u1u3"],
+    ["tailscale0", "100.104.134.97", "wlp0s29u1u3"]
   ]);
   assert.deepEqual(summary.killswitches, ["ipv6leakintrf0"]);
 });
@@ -86,8 +83,9 @@ test("buildRouteSummary maps VPN tables to their physical underlay", () => {
 test("buildRouteSummary without VPNs keeps plain Wi-Fi defaults", () => {
   const summary = Model.buildRouteSummary([
     "dev\twlan0\twifi\tconnected\tHOME",
+    "addr\twlan0\t192.168.0.2",
     "route\tmain\tdefault\twlan0\t192.168.0.1\t600",
-    "effective\twlan0\tmain"
+    "effective\twlan0"
   ].join("\n"));
   assert.equal(summary.defaultDev, "wlan0");
   assert.deepEqual(summary.vpns, []);
