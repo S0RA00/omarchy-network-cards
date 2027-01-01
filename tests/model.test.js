@@ -56,7 +56,6 @@ test("selected-interface guard rejects VPN and other Wi-Fi cards", () => {
 
 const routeFixture = [
   "dev\twlp0s29u1u3\twifi\tconnected\tWIFI_HOME",
-  "dev\tipv6leakintrf0\tdummy\tconnected\tpvpn-killswitch-ipv6",
   "dev\tproton0\twireguard\tconnected\tProtonVPN US-FREE#113",
   "dev\ttailscale0\ttun\tconnected (externally)\ttailscale0",
   "dev\twlp6s0\twifi\tdisconnected\t",
@@ -77,7 +76,6 @@ test("buildRouteSummary maps VPNs to their physical underlay and IP", () => {
     ["proton0", "10.2.0.2", "wlp0s29u1u3"],
     ["tailscale0", "100.104.134.97", "wlp0s29u1u3"]
   ]);
-  assert.deepEqual(summary.killswitches, ["ipv6leakintrf0"]);
 });
 
 test("buildRouteSummary without VPNs keeps plain Wi-Fi defaults", () => {
@@ -89,7 +87,6 @@ test("buildRouteSummary without VPNs keeps plain Wi-Fi defaults", () => {
   ].join("\n"));
   assert.equal(summary.defaultDev, "wlan0");
   assert.deepEqual(summary.vpns, []);
-  assert.deepEqual(summary.killswitches, []);
 });
 
 test("buildRouteSummary ignores disconnected tunnels", () => {

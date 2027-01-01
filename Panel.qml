@@ -95,9 +95,10 @@ Panel {
   property string dnsProvider: ""
   property string pendingDnsProvider: ""
   property string publicIp: ""
+  property string publicCountry: ""
   property var routeInfo: ({
     available: false, defaultDev: "", defaultGw: "", effectiveDev: "",
-    vpns: [], killswitches: []
+    vpns: []
   })
   // Wi-Fi band state from `omarchy-network-band`. `bandCurrent` is the band
   // the radio is actually on; `bandSelected` is the pinned choice ("auto" when
@@ -890,10 +891,14 @@ Panel {
     return parts.length > 0 ? parts.join(" · ") : "--"
   }
 
+  function publicIpText() {
+    if (!root.publicIp) return "--"
+    return root.publicCountry ? root.publicIp + " · " + root.publicCountry : root.publicIp
+  }
+
   readonly property bool showRoutes: {
     var r = root.routeInfo || {}
-    return !!r.available && (!!r.defaultDev || !!r.effectiveDev
-      || (r.vpns && r.vpns.length > 0) || (r.killswitches && r.killswitches.length > 0))
+    return !!r.available && (!!r.defaultDev || !!r.effectiveDev || (r.vpns && r.vpns.length > 0))
   }
 
   function updateDetails(raw) {
@@ -1448,8 +1453,8 @@ Panel {
     onTriggered: root.startDetailsRead()
   }
 
-  // Read-only routing snapshot: active default route, VPN addresses, physical
-  // underlay and kill switch. Never changes VPN or route state.
+  // Read-only routing snapshot: active default route, VPN addresses and
+  // physical underlay. Never changes VPN or route state.
   Process {
     id: routesProc
     stdout: StdioCollector {
@@ -1468,12 +1473,13 @@ Panel {
 
   Process {
     id: publicIpProc
-    command: ["curl", "-4", "-fsS", "--max-time", "3", "https://api.ipify.org"]
+    command: ["bash", "-c", "curl -4 -fsS --max-time 4 https://ipwho.is/ 2>/dev/null | jq -r 'select(.success == true) | [.ip, .country] | @tsv'"]
     stdout: StdioCollector {
       waitForEnd: true
       onStreamFinished: {
-        var ip = String(text || "").trim()
-        if (ip !== "") root.publicIp = ip
+        var parts = String(text || "").trim().split("\t")
+        if (parts[0]) root.publicIp = parts[0]
+        if (parts[1]) root.publicCountry = parts[1]
       }
     }
   }
@@ -2108,7 +2114,7 @@ Panel {
           }
           DetailValue {
             width: parent.width - Math.round(parent.width * 0.32)
-            text: root.publicIp || "--"
+            text: root.publicIpText()
             copyable: root.publicIp !== ""
             tooltipText: Commons.I18n.t("network.copyToClipboard")
           }
@@ -2133,20 +2139,6 @@ Panel {
           }
         }
 
-        Row {
-          visible: root.routeInfo.killswitches && root.routeInfo.killswitches.length > 0
-          width: parent.width
-          InfoLabel {
-            text: "Kill switch"
-            width: Math.round(parent.width * 0.32)
-          }
-          InfoValue {
-            width: parent.width - Math.round(parent.width * 0.32)
-            horizontalAlignment: Text.AlignRight
-            wrapMode: Text.Wrap
-            text: (root.routeInfo.killswitches || []).join(", ")
-          }
-        }
       }
 
       // Wi-Fi band selection. Only on Wi-Fi, and only when the network answers

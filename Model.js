@@ -564,22 +564,12 @@ function buildRouteSummary(raw) {
     })
   }
 
-  var killswitches = []
-  for (i = 0; i < data.devices.length; i++) {
-    var d = data.devices[i]
-    var conn = String(d.connection || "").toLowerCase()
-    if (d.type === "dummy" && (conn.indexOf("killswitch") >= 0 || conn.indexOf("leak") >= 0 || d.name.indexOf("leak") >= 0)) {
-      killswitches.push(d.name)
-    }
-  }
-
   return {
     available: data.devices.length > 0,
     defaultDev: bestMain ? bestMain.dev : "",
     defaultGw: bestMain ? bestMain.gateway : "",
     effectiveDev: data.effective.dev || "",
-    vpns: vpns,
-    killswitches: killswitches
+    vpns: vpns
   }
 }
 
