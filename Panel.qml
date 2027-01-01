@@ -102,13 +102,14 @@ Panel {
     vpns: []
   })
   readonly property var selectedRouteInfo: Model.filterRouteSummary(root.routeInfo, root.wifiDevice ? root.wifiDevice.name : "")
-  // Wi-Fi band state from `omarchy-network-band`. `bandCurrent` is the band
+  // Wi-Fi band state from `network-card-band.sh` (per selected card). `bandCurrent` is the band
   // the radio is actually on; `bandSelected` is the pinned choice ("auto" when
   // nothing is pinned), and the two differ whenever Auto is in effect.
   property string bandCurrent: ""
   property string bandSelected: "auto"
   property var bandAvailable: []
   property string pendingBand: ""
+  property string bandRequestIface: ""
 
   // Per-row in-flight state. `actionSsid` flips on for the row whose action
   // is currently running so it can render "Connecting…" / "Disconnecting…" /
@@ -344,6 +345,7 @@ Panel {
     bandCurrent = ""
     bandSelected = "auto"
     bandAvailable = []
+    bandRequestIface = ""
     info = ({})
     downloadRate = 0
     uploadRate = 0
@@ -825,10 +827,7 @@ Panel {
       dnsProc.command = ["bash", "-c", root.dnsCommand("") + "; omarchy-region"]
       dnsProc.running = true
     }
-    if (!bandProc.running && canReadBand()) {
-      bandProc.command = ["omarchy-network-band"]
-      bandProc.running = true
-    }
+    startBandRead()
     // A closed panel has no nearby-network list to fill, and bare refresh()
     // reaches here from action completion, timeouts and construction.
     if (opened && wifiDevice && wifiDevice.nmManaged !== false) {
@@ -844,7 +843,18 @@ Panel {
   }
 
   function canReadBand() {
-    return !wifiDevice || wifiDevice.connected
+    return !!wifiDevice && wifiDevice.connected
+  }
+
+  function bandScriptPath() {
+    return Qt.resolvedUrl("network-card-band.sh").toString().replace("file://", "")
+  }
+
+  function startBandRead() {
+    if (bandProc.running || !canReadBand()) return
+    bandRequestIface = wifiDevice.name
+    bandProc.command = [bandScriptPath(), bandRequestIface]
+    bandProc.running = true
   }
 
   function formatHeaderSpeed(mbps) {
@@ -1034,6 +1044,7 @@ Panel {
   }
 
   function updateBand(raw) {
+    if (bandRequestIface !== (wifiDevice ? wifiDevice.name : "")) return
     var status = Model.parseBandStatus(raw)
 
     // Mid-reconnect there is no connected station, so the command reports
@@ -1050,10 +1061,10 @@ Panel {
   // reconnect is the thing you want to watch, and the details rows above
   // report it as it happens.
   function setBand(band) {
-    if (!band || actionProc.running) return
+    if (!band || actionProc.running || !wifiDevice || !wifiDevice.name) return
 
     root.pendingBand = band
-    actionProc.command = ["omarchy-network-wifi", "band", band]
+    actionProc.command = [bandScriptPath(), wifiDevice.name, band]
     actionProc.running = true
   }
 
@@ -1409,11 +1420,7 @@ Panel {
     interval: 4000
     repeat: true
     running: root.opened
-    onTriggered: {
-      if (bandProc.running || !root.canReadBand()) return
-      bandProc.command = ["omarchy-network-band"]
-      bandProc.running = true
-    }
+    onTriggered: root.startBandRead()
   }
 
   // Action runner for DNS provider and Wi-Fi band changes.

@@ -10,6 +10,7 @@ An Omarchy shell plugin for laptops or desktops with **two or more Wi-Fi cards**
 - **Custom card names**: click the pencil button beside the tabs to rename the selected card (for example `Internal` or `USB`). The real interface name stays in the tooltip and in the editor hint.
 - **Independent connections**: the network list, password prompts, and `omarchy-network-wifi connect --interface <if>` all target the selected card, so each card can stay on a different SSID.
 - **Per-card power**: the switch in the panel header turns only the selected card on or off (`nmcli device set <if> managed yes|no`). No second power button.
+- **Per-card band**: the band selector reads and pins the band of the selected card's active profile (`network-card-band.sh <iface> [auto|2.4|5|6]`), never another card's link.
 - **Per-card statistics**: ping, packet loss, throughput, traffic counters, IP and gateway come from the selected Wi-Fi card itself (`network-card-status.sh <iface>`), never from the default route, Proton VPN or Tailscale.
 - **Routes and VPN inspection (read-only)**: scoped to the selected interface. For the active card it shows the default route, the public IP with its city and country, and each VPN tunnel leaving through that card with its interface IP. Other cards hide the section. Nothing here changes VPN, tunnel or routing state.
 - **No global radio toggle**: the switch is scoped to the selected card; Proton VPN and Tailscale are not modified.
@@ -18,7 +19,7 @@ An Omarchy shell plugin for laptops or desktops with **two or more Wi-Fi cards**
 ## Requirements
 
 - Omarchy with the Quickshell shell and NetworkManager (tested on Omarchy `4.0.0.alpha`).
-- The built-in `omarchy-network-wifi` and `omarchy-network-band` helpers that ship with Omarchy, plus standard `ip`, `nmcli`, `iw`, `jq` and `ping`.
+- The built-in `omarchy-network-wifi` helper that ships with Omarchy, plus standard `ip`, `nmcli`, `iw`, `jq`, `curl` and `ping`. Band selection uses the plugin's own `network-card-band.sh`.
 - One or more Wi-Fi interfaces, discovered automatically at runtime. No interface names are hardcoded: each card is labeled with its interface name or your custom name.
 - No extra packages and no sudo. The plugin keeps no config file of its own; card names are saved in Omarchy's `~/.config/omarchy/shell.json` when you set them.
 
