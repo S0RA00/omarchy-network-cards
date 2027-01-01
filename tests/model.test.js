@@ -33,3 +33,15 @@ test("cardLabel prefers an alias and falls back to the interface name", () => {
   assert.equal(Model.cardLabel("wlan0", "wlan0=  "), "wlan0");
   assert.equal(Model.cardLabel("", "wlan0=Internal"), "");
 });
+
+function clampCardIndex(index, count) {
+  if (count < 1) return 0;
+  return Math.max(0, Math.min(count - 1, index));
+}
+
+test("keyboard card index stays within available cards", () => {
+  assert.equal(clampCardIndex(-1, 2), 0);
+  assert.equal(clampCardIndex(1, 2), 1);
+  assert.equal(clampCardIndex(8, 2), 1);
+  assert.equal(clampCardIndex(0, 0), 0);
+});

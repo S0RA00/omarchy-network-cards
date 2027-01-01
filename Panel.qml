@@ -156,9 +156,10 @@ Panel {
   property bool cursorActive: false
 
   // Keyboard focus zone for the panel. j/k crosses row boundaries:
-  // header actions ⇄ portal ⇄ band ⇄ DNS row ⇄ Wi-Fi networks. h/l move
-  // within header actions, band pills, or DNS providers.
-  property string focusSection: "dns"  // "header" | "portal" | "band" | "dns" | "wifi"
+  // cards ⇄ header actions ⇄ portal ⇄ band ⇄ DNS row ⇄ Wi-Fi networks.
+  // h/l move within cards, header actions, band pills, or DNS providers.
+  property string focusSection: "cards"  // "cards" | "header" | "portal" | "band" | "dns" | "wifi"
+  property int cardIndex: 0
   property int headerIndex: 0
   readonly property bool canDisconnect: !!connectedWifiNetwork
   readonly property bool headerHasDisconnect: false
@@ -237,6 +238,22 @@ Panel {
     var max = Math.max(0, headerActionCount - 1)
     if (headerIndex > max) headerIndex = max
     if (headerIndex < 0) headerIndex = 0
+  }
+
+  function selectCardByDelta(delta) {
+    var count = wifiDevices.length
+    if (count < 1) return
+    cardIndex = Math.max(0, Math.min(count - 1, cardIndex + delta))
+  }
+
+  function activateCard() {
+    if (cardIndex < 0 || cardIndex >= wifiDevices.length) return
+    var device = wifiDevices[cardIndex]
+    if (device && device.name) selectWifiCard(device.name)
+  }
+
+  function startCardAliasEditFromKeyboard() {
+    startEditCardAlias()
   }
 
   function selectHeaderByDelta(delta) {
@@ -471,7 +488,9 @@ Panel {
       refresh(!(wifiDevice && wifiDevice.scannerEnabled))
       selectedIndex = wifiNetworks.length > 0 ? 0 : -1
       wifiActionFocused = false
-      focusSection = hasCaptivePortal ? "portal" : (wifiNetworks.length > 0 ? "wifi" : "dns")
+      focusSection = wifiDevices.length > 0
+        ? "cards"
+        : (hasCaptivePortal ? "portal" : (wifiNetworks.length > 0 ? "wifi" : "dns"))
       var idx = dnsProviders.indexOf(dnsProvider)
       dnsIndex = idx >= 0 ? idx : 0
       syncBandIndex()
@@ -1496,7 +1515,15 @@ Panel {
         }
         if (dy !== 0) {
           // Hidden sections drop out of the keyboard chain entirely.
-          if (root.focusSection === "header") {
+          if (root.focusSection === "cards") {
+            if (dy > 0) {
+              if (root.headerActionCount > 0) root.focusSection = "header"
+              else if (root.hasCaptivePortal) root.focusSection = "portal"
+              else if (root.canSelectBand) root.focusSection = "band"
+              else if (root.dnsProviders.length > 0) root.focusSection = "dns"
+              else if (root.wifiNetworks.length > 0) root.focusSection = "wifi"
+            }
+          } else if (root.focusSection === "header") {
             if (dy > 0) {
               if (root.hasCaptivePortal) {
                 root.focusSection = "portal"
@@ -1561,7 +1588,8 @@ Panel {
           }
         }
         if (dx !== 0) {
-          if (root.focusSection === "header") root.selectHeaderByDelta(dx)
+          if (root.focusSection === "cards") root.selectCardByDelta(dx)
+          else if (root.focusSection === "header") root.selectHeaderByDelta(dx)
           else if (root.focusSection === "band") { if (!root.bandAutoFocused) root.selectBandByDelta(dx) }
           else if (root.focusSection === "dns") root.selectDnsByDelta(dx)
           else if (root.focusSection === "wifi") root.selectWifiActionByDelta(dx)
@@ -1569,7 +1597,8 @@ Panel {
       }
       onActivateRequested: {
         if (root.cursorActive) {
-          if (root.focusSection === "header") root.activateHeader()
+          if (root.focusSection === "cards") root.activateCard()
+          else if (root.focusSection === "header") root.activateHeader()
           else if (root.focusSection === "portal") root.openCaptivePortal()
           else if (root.focusSection === "band") root.activateBand()
           else if (root.focusSection === "dns") root.activateDns()
@@ -1581,6 +1610,11 @@ Panel {
       onTextKey: function(t) {
         if (t === "r" || t === "R") root.refresh()
         else if (t === "w" || t === "W") root.toggleWifiCard()
+        else if (t === "n" || t === "N") {
+          root.focusSection = "cards"
+          root.cursorActive = true
+          root.startCardAliasEditFromKeyboard()
+        }
       }
 
     Column {
@@ -1607,7 +1641,10 @@ Panel {
 
             Button {
               required property var modelData
+              required property int index
               readonly property bool isSelected: root.wifiDevice && root.wifiDevice.name === modelData.name
+              readonly property bool hasKeyboardCursor: root.cursorActive && root.focusSection === "cards"
+                && root.cardIndex === index
               readonly property string alias: root.cardAliases[modelData.name] || ""
               width: (cardTabs.width - cardTabs.spacing * (root.wifiDevices.length - 1)) / root.wifiDevices.length
               text: root.wifiCardLabel(modelData)
@@ -1623,7 +1660,15 @@ Panel {
               horizontalPadding: Style.spacing.controlPaddingX
               verticalPadding: Style.spacing.controlPaddingY + Style.space(2)
               bordered: true
+              hasCursor: hasKeyboardCursor
               enabled: !root.busy && !root.cardBusy
+              onHovered: function(on) {
+                if (on) {
+                  root.cursorActive = true
+                  root.focusSection = "cards"
+                  root.cardIndex = index
+                }
+              }
               onClicked: root.selectWifiCard(modelData.name)
             }
           }
